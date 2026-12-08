@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: DineroLabs/dinero-v8
-          ref: e311bcdea8d0701e8869fd3c68dea740b3744295
+          ref: 54bb7222e3f80f6f99fd8b66bbc0d703e54503dd
           path: core
           persist-credentials: false
       - name: Confirm the fork source and build its standalone archive
