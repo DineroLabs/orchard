@@ -7,7 +7,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent
 REGISTRY = "dinero-rust-sources.tar.gz"
-UPSTREAM_SHA256 = "b1361e409f6b82780c70a419a3e5c8886f393ebba2ebe5aecf83a09208d28b87"
+UPSTREAM_SHA256 = "99724230d5e1d43fe1a5df14f2a5a0258b441daa5a78a33c2e7d2f186e7d7167"
 MEMBERS = (REGISTRY, "orchard.patch", "halo2_proofs.patch", "Cargo.lock")
 
 def pack(output):
