@@ -1,0 +1,41 @@
+name: Launch the maintained Dinero shielded rehearsal
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+  pull_request:
+    paths: ['.github/workflows/dinero-shielded-qualification.yml', '.github/scripts/*rehearsal*.py']
+
+permissions: {}
+
+jobs:
+  plan:
+    if: github.repository == 'DineroLabs/orchard'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      dispatch: ${{ steps.plan.outputs.dispatch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test the release and retry decisions
+        run: python3 -B -m unittest discover -s .github/scripts -p test_rehearsal_launcher.py -v
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/rehearsal_launcher.py
+
+  dispatch:
+    needs: plan
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.plan.outputs.dispatch == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Run the maintenance branch workflow on its own revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run dinero-shielded-qualification.yml --repo DineroLabs/orchard --ref maint/0.16.x
