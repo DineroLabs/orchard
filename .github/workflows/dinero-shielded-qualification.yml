@@ -1,0 +1,65 @@
+name: Dinero offline Orchard and Halo 2 rehearsals
+on:
+  push:
+    branches: ['maint/0.16.x']
+  pull_request:
+    paths: ['src/**', 'dinero-qualification/**', '.github/workflows/dinero-shielded-qualification.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      shipped: ${{ steps.release.outputs.shipped }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp 'repos/DineroLabs/dinero-v8/releases?per_page=100' > releases.json
+          echo "shipped=$(jq 'any(.[][]; .tag_name=="v8.2.9" and (.draft|not) and (.prerelease|not) and .published_at!=null)' releases.json)" >> "$GITHUB_OUTPUT"
+  rehearsal:
+    needs: gate
+    if: needs.gate.outputs.shipped == 'true'
+    concurrency:
+      group: dinero-shielded-rehearsal-${{ github.sha }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: orchard
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: DineroLabs/dinero-v8
+          ref: 3d57e17d0c84b8c3ffe5172c711a67e157e344d1
+          path: core
+          persist-credentials: false
+      - name: Confirm the fork source and build its standalone archive
+        run: |
+          git -C orchard diff --no-ext-diff "$(jq -r .orchard_base core/scripts/ci/shielded_stack/stack.json)" HEAD -- src > actual.patch
+          cmp actual.patch orchard/dinero-qualification/orchard.patch
+          python3 orchard/dinero-qualification/pack.py "$RUNNER_TEMP/dinero-shielded-stack.tar"
+          rustup toolchain install "$(awk -F'"' '/^channel/{print $2}' core/rust/orchard_backend/rust-toolchain.toml)" --profile minimal
+      - name: Compile and test each single-fix control offline
+        run: |
+          for stack in upstream vendored revert-orchard revert-halo2_proofs; do
+            archive="$RUNNER_TEMP/dinero-shielded-stack.tar"
+            if [[ "$stack" == upstream ]]; then archive=orchard/dinero-qualification/dinero-rust-sources.tar.gz; fi
+            bash core/scripts/ci/shielded_stack/offline.sh python3 core/scripts/ci/shielded_stack/exercise.py "$stack" \
+                --archive "$archive" --work "$RUNNER_TEMP/work" --artifacts "$RUNNER_TEMP/results"
+          done
+          bash core/scripts/ci/shielded_stack/offline.sh python3 core/scripts/ci/shielded_stack/exercise.py compare --artifacts "$RUNNER_TEMP/results"
+          cp "$RUNNER_TEMP/dinero-shielded-stack.tar" "$RUNNER_TEMP/results/"
+          (cd "$RUNNER_TEMP/results" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/rehearsal-sums"
+          mv "$RUNNER_TEMP/rehearsal-sums" "$RUNNER_TEMP/results/SHA256SUMS"
+          tar czf dinero-shielded-rehearsal.tar.gz -C "$RUNNER_TEMP/results" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dinero-shielded-rehearsal
+          path: dinero-shielded-rehearsal.tar.gz
+          if-no-files-found: error

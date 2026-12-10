@@ -1,0 +1,18 @@
+diff --git a/src/pczt/prover.rs b/src/pczt/prover.rs
+index 6e3c8d2..cf7f75c 100644
+--- a/src/pczt/prover.rs
++++ b/src/pczt/prover.rs
+@@ -251,4 +251,12 @@ impl fmt::Display for ProverError {
+ }
+ 
+ #[cfg(feature = "std")]
+-impl std::error::Error for ProverError {}
++impl std::error::Error for ProverError {
++    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
++        match self {
++            Self::ProofFailed(error) => Some(error),
++            Self::DisallowedCrossAddressTransfer(error) => Some(error),
++            _ => None,
++        }
++    }
++}
