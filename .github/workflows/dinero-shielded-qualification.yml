@@ -1,5 +1,7 @@
 name: Dinero offline Orchard and Halo 2 rehearsals
 on:
+  push:
+    branches: ['maint/0.16.x']
   pull_request:
     paths: ['src/**', 'dinero-qualification/**', '.github/workflows/dinero-shielded-qualification.yml']
   workflow_dispatch:
@@ -21,6 +23,9 @@ jobs:
   rehearsal:
     needs: gate
     if: needs.gate.outputs.shipped == 'true'
+    concurrency:
+      group: dinero-shielded-rehearsal-${{ github.sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -50,7 +55,8 @@ jobs:
           done
           bash core/scripts/ci/shielded_stack/offline.sh python3 core/scripts/ci/shielded_stack/exercise.py compare --artifacts "$RUNNER_TEMP/results"
           cp "$RUNNER_TEMP/dinero-shielded-stack.tar" "$RUNNER_TEMP/results/"
-          (cd "$RUNNER_TEMP/results" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          (cd "$RUNNER_TEMP/results" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/rehearsal-sums"
+          mv "$RUNNER_TEMP/rehearsal-sums" "$RUNNER_TEMP/results/SHA256SUMS"
           tar czf dinero-shielded-rehearsal.tar.gz -C "$RUNNER_TEMP/results" .
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
