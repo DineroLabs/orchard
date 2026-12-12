@@ -8,13 +8,10 @@ import rehearsal_launcher as launcher
 class LauncherTest(unittest.TestCase):
     published = "2027-01-01T01:02:03Z"
 
-    def test_only_stable_floor_enables_dispatch(self):
-        stable = dict(tag_name="v8.2.9", draft=False, prerelease=False, published_at=self.published)
-        for change in (dict(draft=True), dict(prerelease=True), dict(tag_name="v8.3.0"), dict(published_at=None)):
-            self.assertIsNone(launcher.publication([[stable | change]]))
-        self.assertEqual(launcher.publication([[], [stable]]), self.published)
+    def test_only_publication_enables_dispatch(self):
         for event in ("schedule", "workflow_dispatch"):
-            self.assertFalse(launcher.launch(event, None))
+            self.assertFalse(launcher.launch(event, ""))
+        self.assertFalse(launcher.launch("pull_request", self.published))
         self.assertTrue(launcher.launch("workflow_dispatch", self.published))
 
     @patch.object(launcher, "api", return_value={"object": {"sha": "a" * 40}})

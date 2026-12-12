@@ -18,13 +18,8 @@ def pages(path):
     return json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp", path], text=True))
 
 
-def publication(releases):
-    return next((r["published_at"] for page in releases for r in page
-                 if r["tag_name"] == "v8.2.9" and r["published_at"] and not r["draft"] and not r["prerelease"]), None)
-
-
 def launch(event, published):
-    if not published:
+    if not published or event not in ("schedule", "workflow_dispatch"):
         return False
     if event == "workflow_dispatch":
         return True
@@ -44,7 +39,7 @@ def launch(event, published):
 
 
 if __name__ == "__main__":
-    published = publication(pages("repos/DineroLabs/dinero-v8/releases?per_page=100"))
+    published = os.environ["CORE_FLOOR_PUBLISHED_AT"]
     dispatch = launch(os.environ["GITHUB_EVENT_NAME"], published)
     print(f"Core v8.2.9 publication: {published}; dispatch {BRANCH}: {dispatch}")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
