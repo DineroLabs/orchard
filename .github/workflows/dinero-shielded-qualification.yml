@@ -8,21 +8,34 @@ on:
 
 permissions:
   contents: read
+env:
+  CORE_QUALIFICATION_REVISION: 6310c255cd0a97e955e0de2f1a40cc6f9933becc
 jobs:
   gate:
     runs-on: ubuntu-24.04
     outputs:
-      shipped: ${{ steps.release.outputs.shipped }}
+      published_at: ${{ steps.release.outputs.published_at }}
     steps:
+      - name: Checkout the pinned Core release policy
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: DineroLabs/dinero-v8
+          ref: ${{ env.CORE_QUALIFICATION_REVISION }}
+          path: core-policy
+          sparse-checkout: scripts/ci/shielded_stack
+          persist-credentials: false
+      - name: Check published tags and numeric repacks against Core policy
+        run: python3 -B core-policy/scripts/ci/shielded_stack/test_gate.py ReleaseGate.test_orchard_reads_the_first_stable_floor_across_github_pages -v
       - id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --paginate --slurp 'repos/DineroLabs/dinero-v8/releases?per_page=100' > releases.json
-          echo "shipped=$(jq 'any(.[][]; .tag_name=="v8.2.9" and (.draft|not) and (.prerelease|not) and .published_at!=null)' releases.json)" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          gh api --paginate --slurp 'repos/DineroLabs/dinero-v8/releases?per_page=100' |
+            python3 -B core-policy/scripts/ci/shielded_stack/release_policy.py | tee -a "$GITHUB_OUTPUT"
   rehearsal:
     needs: gate
-    if: needs.gate.outputs.shipped == 'true'
+    if: needs.gate.outputs.published_at != ''
     concurrency:
       group: dinero-shielded-rehearsal-${{ github.sha }}
       cancel-in-progress: false
@@ -36,7 +49,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: DineroLabs/dinero-v8
-          ref: 3d57e17d0c84b8c3ffe5172c711a67e157e344d1
+          ref: ${{ env.CORE_QUALIFICATION_REVISION }}
           path: core
           persist-credentials: false
       - name: Confirm the fork source and build its standalone archive
