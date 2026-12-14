@@ -251,4 +251,12 @@ impl fmt::Display for ProverError {
 }
 
 #[cfg(feature = "std")]
-impl std::error::Error for ProverError {}
+impl std::error::Error for ProverError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::ProofFailed(error) => Some(error),
+            Self::DisallowedCrossAddressTransfer(error) => Some(error),
+            _ => None,
+        }
+    }
+}
