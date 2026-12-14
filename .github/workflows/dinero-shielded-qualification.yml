@@ -1,0 +1,61 @@
+name: Launch the maintained Dinero shielded rehearsal
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+  pull_request:
+    paths: ['.github/workflows/dinero-shielded-qualification.yml', '.github/scripts/*rehearsal*.py']
+
+permissions: {}
+env:
+  CORE_QUALIFICATION_REVISION: 6310c255cd0a97e955e0de2f1a40cc6f9933becc
+
+jobs:
+  plan:
+    if: github.repository == 'DineroLabs/orchard'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      dispatch: ${{ steps.plan.outputs.dispatch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test the release and retry decisions
+        run: python3 -B -m unittest discover -s .github/scripts -p test_rehearsal_launcher.py -v
+      - name: Checkout the pinned Core release policy
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: DineroLabs/dinero-v8
+          ref: ${{ env.CORE_QUALIFICATION_REVISION }}
+          path: core-policy
+          sparse-checkout: scripts/ci/shielded_stack
+          persist-credentials: false
+      - name: Check published tags and numeric repacks against Core policy
+        run: python3 -B core-policy/scripts/ci/shielded_stack/test_gate.py ReleaseGate.test_orchard_reads_the_first_stable_floor_across_github_pages -v
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp 'repos/DineroLabs/dinero-v8/releases?per_page=100' |
+            python3 -B core-policy/scripts/ci/shielded_stack/release_policy.py | tee -a "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_FLOOR_PUBLISHED_AT: ${{ steps.release.outputs.published_at }}
+        run: python3 -B .github/scripts/rehearsal_launcher.py
+
+  dispatch:
+    needs: plan
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.plan.outputs.dispatch == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Run the maintenance branch workflow on its own revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run dinero-shielded-qualification.yml --repo DineroLabs/orchard --ref maint/0.16.x
